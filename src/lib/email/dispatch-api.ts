@@ -71,21 +71,26 @@ function constantTimeSecretMatch(provided: string, expected: string): boolean {
 }
 
 /**
- * POST /api/internal/email/dispatch
- * Protected internal endpoint for scheduled email outbox processing.
+ * Shared authenticated outbox dispatch handler backing both:
+ * - `GET /api/internal/email/dispatch` (Vercel Cron scheduled invocations)
+ * - `POST /api/internal/email/dispatch` (manual / external authenticated triggers)
+ *
+ * Security & reliability guarantees:
  * - Authenticates strictly via `Authorization: Bearer <CRON_SECRET>` (constant-time).
- * - Fails closed when `CRON_SECRET` is unset or invalid without disclosing reason.
+ * - Fails closed when `CRON_SECRET` is unset, <32 chars, or invalid without disclosing reason.
  * - Enforces bounded batch sizes and per-email timeouts to stay within serverless limits.
  */
-export async function handleScheduledEmailDispatchPost(
+async function handleScheduledEmailDispatch(
   request: Request,
-  deps: ScheduledEmailDispatchDeps = {},
+  deps: ScheduledEmailDispatchDeps,
+  options: { allowJsonBody: boolean },
 ): Promise<NextResponse> {
   let env: ServerEnv;
   try {
     env = (deps.getEnv ?? getServerEnv)();
   } catch (error) {
     logger.error("Scheduled email dispatch rejected: server env invalid", {
+      method: request.method,
       errorName: error instanceof Error ? error.name : "UnknownError",
     });
     return internalJson({ success: false, error: "Unauthorized." }, 401);
@@ -100,67 +105,73 @@ export async function handleScheduledEmailDispatchPost(
     constantTimeSecretMatch(providedToken, configuredSecret);
 
   if (!isAuthorized) {
-    logger.warn("Unauthorized scheduled email dispatch attempt");
+    logger.warn("Unauthorized scheduled email dispatch attempt", {
+      method: request.method,
+    });
     return internalJson({ success: false, error: "Unauthorized." }, 401);
   }
 
   let limit = DEFAULT_SCHEDULED_DISPATCH_BATCH_LIMIT;
 
-  const declaredLength = request.headers.get("content-length");
-  if (declaredLength !== null) {
-    const parsedLen = Number(declaredLength);
-    if (Number.isFinite(parsedLen) && parsedLen > MAX_DISPATCH_BODY_BYTES) {
+  if (options.allowJsonBody) {
+    const declaredLength = request.headers.get("content-length");
+    if (declaredLength !== null) {
+      const parsedLen = Number(declaredLength);
+      if (Number.isFinite(parsedLen) && parsedLen > MAX_DISPATCH_BODY_BYTES) {
+        return internalJson({ success: false, error: "Invalid request payload." }, 400);
+      }
+    }
+
+    let rawBody = "";
+    try {
+      rawBody = await request.text();
+    } catch {
+      return internalJson({ success: false, error: "Unable to read request body." }, 400);
+    }
+
+    if (Buffer.byteLength(rawBody, "utf8") > MAX_DISPATCH_BODY_BYTES) {
       return internalJson({ success: false, error: "Invalid request payload." }, 400);
     }
-  }
 
-  let rawBody = "";
-  try {
-    rawBody = await request.text();
-  } catch {
-    return internalJson({ success: false, error: "Unable to read request body." }, 400);
-  }
+    if (rawBody.trim().length > 0) {
+      const rawContentType = request.headers.get("content-type");
+      const mediaType = rawContentType?.split(";")[0]?.trim().toLowerCase();
+      if (mediaType !== "application/json") {
+        return internalJson(
+          { success: false, error: "Content-Type must be application/json." },
+          400,
+        );
+      }
 
-  if (Buffer.byteLength(rawBody, "utf8") > MAX_DISPATCH_BODY_BYTES) {
-    return internalJson({ success: false, error: "Invalid request payload." }, 400);
-  }
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawBody);
+      } catch {
+        return internalJson({ success: false, error: "Invalid JSON request body." }, 400);
+      }
 
-  if (rawBody.trim().length > 0) {
-    const rawContentType = request.headers.get("content-type");
-    const mediaType = rawContentType?.split(";")[0]?.trim().toLowerCase();
-    if (mediaType !== "application/json") {
-      return internalJson(
-        { success: false, error: "Content-Type must be application/json." },
-        400,
-      );
-    }
+      if (!parsedJson || typeof parsedJson !== "object" || Array.isArray(parsedJson)) {
+        return internalJson(
+          { success: false, error: "Request body must be a JSON object." },
+          400,
+        );
+      }
 
-    let parsedJson: unknown;
-    try {
-      parsedJson = JSON.parse(rawBody);
-    } catch {
-      return internalJson({ success: false, error: "Invalid JSON request body." }, 400);
-    }
-
-    if (!parsedJson || typeof parsedJson !== "object" || Array.isArray(parsedJson)) {
-      return internalJson(
-        { success: false, error: "Request body must be a JSON object." },
-        400,
-      );
-    }
-
-    const parsedBody = dispatchBodySchema.safeParse(parsedJson);
-    if (!parsedBody.success) {
-      return internalJson({ success: false, error: "Invalid dispatch parameters." }, 400);
-    }
-    if (parsedBody.data.limit !== undefined) {
-      limit = parsedBody.data.limit;
+      const parsedBody = dispatchBodySchema.safeParse(parsedJson);
+      if (!parsedBody.success) {
+        return internalJson({ success: false, error: "Invalid dispatch parameters." }, 400);
+      }
+      if (parsedBody.data.limit !== undefined) {
+        limit = parsedBody.data.limit;
+      }
     }
   }
 
   const db = deps.getDb ? deps.getDb() : getDb();
   if (!db || !isEmailOutboxDb(db)) {
-    logger.error("Scheduled email dispatch failed: database unavailable");
+    logger.error("Scheduled email dispatch failed: database unavailable", {
+      method: request.method,
+    });
     return internalJson(
       { success: false, error: "Database service is temporarily unavailable." },
       503,
@@ -168,6 +179,11 @@ export async function handleScheduledEmailDispatchPost(
   }
 
   const runDispatch = deps.dispatchDueJobs ?? dispatchDueEmailOutboxJobs;
+
+  logger.info("Scheduled email outbox dispatch started", {
+    method: request.method,
+    batchLimit: limit,
+  });
 
   try {
     const summary = await runDispatch(db, {
@@ -178,19 +194,42 @@ export async function handleScheduledEmailDispatchPost(
       now: deps.now,
     });
 
-    logger.info("Scheduled email outbox dispatch completed", {
-      claimed: summary.claimedCount,
-      processed: summary.outcomes.length,
-      sent: summary.sentCount,
-      failed: summary.failedCount,
-      skipped: summary.skippedCount,
-    });
+    const processedCount = summary.outcomes.length;
+
+    if (summary.claimedCount === 0) {
+      logger.info("Scheduled email outbox dispatch completed: no due jobs available", {
+        method: request.method,
+        claimed: 0,
+        processed: 0,
+        sent: 0,
+        failed: 0,
+        skipped: 0,
+      });
+    } else {
+      logger.info("Scheduled email outbox dispatch completed", {
+        method: request.method,
+        claimed: summary.claimedCount,
+        processed: processedCount,
+        sent: summary.sentCount,
+        failed: summary.failedCount,
+        skipped: summary.skippedCount,
+      });
+
+      if (summary.failedCount > 0) {
+        logger.warn("Scheduled email outbox dispatch recorded failed deliveries", {
+          method: request.method,
+          failed: summary.failedCount,
+          sent: summary.sentCount,
+          skipped: summary.skippedCount,
+        });
+      }
+    }
 
     return internalJson(
       {
         success: true,
         claimed: summary.claimedCount,
-        processed: summary.outcomes.length,
+        processed: processedCount,
         sent: summary.sentCount,
         failed: summary.failedCount,
         skipped: summary.skippedCount,
@@ -199,6 +238,7 @@ export async function handleScheduledEmailDispatchPost(
     );
   } catch (error) {
     logger.error("Scheduled email outbox dispatch failed unexpectedly", {
+      method: request.method,
       errorName: error instanceof Error ? error.name : "UnknownError",
     });
     return internalJson(
@@ -206,4 +246,26 @@ export async function handleScheduledEmailDispatchPost(
       500,
     );
   }
+}
+
+/**
+ * GET /api/internal/email/dispatch
+ * Cron-compatible handler invoked by Vercel Cron using `Authorization: Bearer <CRON_SECRET>`.
+ */
+export async function handleScheduledEmailDispatchGet(
+  request: Request,
+  deps: ScheduledEmailDispatchDeps = {},
+): Promise<NextResponse> {
+  return handleScheduledEmailDispatch(request, deps, { allowJsonBody: false });
+}
+
+/**
+ * POST /api/internal/email/dispatch
+ * Compatible internal endpoint for authenticated manual or external outbox triggers.
+ */
+export async function handleScheduledEmailDispatchPost(
+  request: Request,
+  deps: ScheduledEmailDispatchDeps = {},
+): Promise<NextResponse> {
+  return handleScheduledEmailDispatch(request, deps, { allowJsonBody: true });
 }

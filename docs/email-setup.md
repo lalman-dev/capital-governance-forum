@@ -115,22 +115,21 @@ When ready to perform an authorized live email test:
 - **Declined registrations**: Transitioning to `declined` does not enqueue or send any email.
 - **Failure isolation**: Email dispatch errors or provider timeouts never roll back or reverse committed HTTP `201` registrations or HTTP `200` approvals; failed attempts are recorded on `email_outbox` with sanitized `last_error`, preserved `attempt_count`, and exponential backoff `next_attempt_at` (up to `max_attempts = 5`).
 - **Missing credentials**: When `RESEND_API_KEY` or `EMAIL_FROM` is absent, `sendTransactionalEmail()` returns `skipped_unconfigured` and the outbox job is marked `skipped` (never falsely recorded as `sent`).
-- **Retry automation status**: The bounded batch dispatcher (`dispatchDueEmailOutboxJobs()`) is implemented in `src/lib/email/outbox.ts` and exposed via `POST /api/internal/email/dispatch`, while the external scheduler trigger (`CRON_SECRET` + `POST` schedule) must be enabled in your deployment environment.
+- **Retry automation status**: The bounded batch dispatcher (`dispatchDueEmailOutboxJobs()`) is implemented in `src/lib/email/outbox.ts`, exposed via `GET` and `POST /api/internal/email/dispatch`, and scheduled every 5 minutes (`*/5 * * * *`) via Vercel Cron in `vercel.json`.
 
 ---
 
-## I. Scheduled Outbox Dispatch (`POST /api/internal/email/dispatch`)
+## I. Scheduled Outbox Dispatch (`GET` / `POST /api/internal/email/dispatch`)
 
-To process due retries (`failed` jobs whose backoff window has elapsed) and any un-dispatched `pending` rows automatically:
+To process due retries (`failed` jobs whose backoff window has elapsed), stale `sending` locks (>5 minutes), and any un-dispatched `pending` rows automatically:
 
 ### 1. Secret Configuration (`CRON_SECRET`)
-- Generate a random 32+ character secret (`openssl rand -hex 32`) and set `CRON_SECRET` in `.env.local` (local) or your hosting provider's encrypted environment variables (production).
+- Generate a random 32+ character secret (`openssl rand -hex 32`) and set `CRON_SECRET` in `.env.local` (local) or Vercel's encrypted environment variables (production).
 - Keep `CRON_SECRET` strictly server-side (never use `NEXT_PUBLIC_CRON_SECRET` or commit it to Git).
-- `POST /api/internal/email/dispatch` enforces constant-time verification of `Authorization: Bearer <CRON_SECRET>` and fails closed (`401`) if `CRON_SECRET` is missing, malformed, or supplied via query parameters. `GET` is not supported.
+- Both `GET` and `POST /api/internal/email/dispatch` enforce constant-time verification of `Authorization: Bearer <CRON_SECRET>` and fail closed (`401`) if `CRON_SECRET` is missing, malformed, or supplied via query parameters.
 
 ### 2. Bounded Execution
-- Each invocation claims at most `5` due jobs by default (hard-capped at `10` per request via optional JSON `{"limit": 1..10}`), with a `5,000 ms` per-email provider timeout and `attempt_count` worker fencing to guard against stale locks.
+- `GET` (Vercel Cron) claims at most `5` due jobs per run; `POST` defaults to `5` and caps explicit JSON `{"limit": 1..10}` overrides at `10`, with a `5,000 ms` per-email provider timeout and `attempt_count` worker fencing.
 
-### 3. Scheduler Trade-Off (Vercel Cron vs. `POST` Scheduler)
-- Vercel legacy `vercel.json` `"crons"` entries issue `GET` requests (incompatible with this `POST`-only endpoint) and restrict Hobby plans to daily execution rather than 5-minute intervals (`*/5 * * * *`).
-- Do **not** add an unauthenticated or `GET` dispatch handler. Trigger `POST https://<your-domain>/api/internal/email/dispatch` every 5 minutes using a scheduler that supports `POST` + `Authorization: Bearer <CRON_SECRET>` (for example, Vercel Schedules where `POST` is supported on your plan, a trusted external scheduler, or a secured CI/CD scheduled workflow).
+### 3. Vercel Cron Schedule (`vercel.json`)
+- `vercel.json` configures `GET /api/internal/email/dispatch` on cron schedule `*/5 * * * *` (requires Vercel Pro or Enterprise for sub-daily frequency). When `CRON_SECRET` is configured in Vercel, Vercel automatically includes `Authorization: Bearer <CRON_SECRET>` on every cron invocation.

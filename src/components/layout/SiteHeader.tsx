@@ -10,6 +10,7 @@ const ANCHOR_NAV = [
   { href: "/#agenda", label: "Agenda" },
   { href: "/#speakers", label: "Speakers" },
   { href: "/#about", label: "About IFS Copperleaf" },
+  { href: "/decision-brief", label: "Decision Brief" },
 ] as const;
 
 export function SiteHeader({

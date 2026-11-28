@@ -26,6 +26,7 @@ export const serverEnvSchema = z.object({
   IP_HASH_SECRET: optionalSecret,
   FORM_TOKEN_SECRET: optionalSecret,
   RESEND_API_KEY: optionalNonEmpty,
+  GEMINI_API_KEY: optionalNonEmpty,
   EMAIL_FROM: optionalEmail,
   CRON_SECRET: optionalSecret,
 });

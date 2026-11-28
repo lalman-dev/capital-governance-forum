@@ -71,6 +71,38 @@ tests/
    npm run test:e2e
    ```
 
+## Automated Email Outbox Dispatch (Vercel Cron)
+
+Transactional emails (`registration_received` and `seat_confirmed`) are persisted atomically in `public.email_outbox` and dispatched via Resend (`src/lib/email/outbox.ts`) with idempotency keys, `FOR UPDATE SKIP LOCKED` claiming, `attempt_count` worker fencing, stale-lock recovery (5 minutes), and exponential retry backoff (`1m -> 2m -> 4m -> 8m`, up to `max_attempts = 5`).
+
+- **Cron Schedule**: `vercel.json` defines a Vercel Cron job hitting `GET /api/internal/email/dispatch` on schedule `*/5 * * * *` (every 5 minutes). Both `GET` (for Vercel Cron) and `POST` (for manual/external triggers, accepting optional `{"limit": 1..10}`) share the same handler in `src/lib/email/dispatch-api.ts` (default batch limit `5`, `5,000 ms` per-email timeout).
+- **Required Environment Variable (`CRON_SECRET`)**:
+  - Set `CRON_SECRET` (`>= 32` characters, generated via `openssl rand -hex 32`) as a server-only environment variable in Vercel Project Settings (Production / Preview as needed) and `.env.local` locally.
+  - Vercel automatically injects `Authorization: Bearer <CRON_SECRET>` when invoking `GET /api/internal/email/dispatch`. Requests missing a matching constant-time bearer token fail closed with `401 Unauthorized` (query-parameter secrets are rejected).
+- **Deployment Requirements**:
+  - Apply SQL migrations (`0000`–`0002_email_outbox.sql`) to Supabase PostgreSQL.
+  - Configure `DATABASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM` (bare verified email address), and `CRON_SECRET` in Vercel.
+  - **Vercel Plan Note**: The 5-minute schedule (`*/5 * * * *`) in `vercel.json` requires a Vercel **Pro** or **Enterprise** plan (Vercel Hobby limits crons to once per day).
+- **Verifying Scheduled Dispatch**:
+  - Check **Vercel Dashboard → Project → Cron Jobs** and **Logs** for `GET /api/internal/email/dispatch` `200 OK` responses and structured events (`Scheduled email outbox dispatch started`, `Scheduled email outbox dispatch completed` or `... no due jobs available`).
+  - Manual verification against a running environment:
+    ```bash
+    curl -sS -X GET "https://<your-domain>/api/internal/email/dispatch" \
+      -H "Authorization: Bearer $CRON_SECRET"
+    ```
+- **Inspecting Failures**:
+  - Application logs emit sanitized counts, `outboxId`, `registrationId`, `templateKey`, `errorCode`, `attemptCount`, and `terminal` flags without recipient email addresses or secrets.
+  - Query `public.email_outbox` in Supabase SQL Editor for non-sent or failed jobs:
+    ```sql
+    SELECT id, registration_id, template_key, status, attempt_count, max_attempts, last_error, next_attempt_at, updated_at
+    FROM public.email_outbox
+    WHERE status IN ('pending', 'sending', 'failed', 'skipped')
+    ORDER BY updated_at DESC
+    LIMIT 50;
+    ```
+
+See `docs/email-setup.md` for full Resend domain and operational runbook details.
+
 ## Updating Event Content
 
 All event metadata, agenda sessions, speakers, partners, and attendee preparation topics live in `src/content/` and are validated at runtime/build via Zod schemas in `src/content/schema.ts`. Replace `[CONTENT_REQUIRED]` placeholders in `src/content/*.ts` without editing UI components.

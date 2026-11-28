@@ -35,6 +35,7 @@ export function HeroSection({ event }: { event: EventMetadata }) {
               >
                 {event.primaryCtaLabel} →
               </EditorialButtonLink>
+
               <EditorialButtonLink
                 href="#agenda"
                 variant="secondary"
@@ -43,6 +44,14 @@ export function HeroSection({ event }: { event: EventMetadata }) {
                 {event.secondaryCtaLabel} →
               </EditorialButtonLink>
             </div>
+
+            <a
+              href="/decision-brief"
+              className="mt-5 inline-flex items-center gap-2 text-sm font-medium text-accent transition-colors hover:text-ink"
+            >
+              Explore capital allocation decisions
+              <span aria-hidden="true">↗</span>
+            </a>
           </div>
 
           <div className="hidden md:col-span-4 md:flex md:justify-end lg:col-span-5">

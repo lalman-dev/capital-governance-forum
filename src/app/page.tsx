@@ -10,6 +10,7 @@ import { RegistrationSection } from "@/components/sections/RegistrationSection";
 import { SpeakersSection } from "@/components/sections/SpeakersSection";
 import { TakeawaysSection } from "@/components/sections/TakeawaysSection";
 import { getForumContent } from "@/content";
+import { DecisionIntelligenceSection } from "@/components/sections/DecisionIntelligenceSection";
 
 export default function HomePage() {
   const content = getForumContent();
@@ -26,6 +27,7 @@ export default function HomePage() {
         <HeroSection event={content.event} />
         <ForumContextSection event={content.event} sectors={content.sectors} />
         <ChallengeAndValueSection event={content.event} />
+        <DecisionIntelligenceSection />
         <MaturityWorkshopSection event={content.event} metrics={content.workshopMetrics} />
         <TakeawaysSection event={content.event} takeaways={content.takeaways} />
         <AgendaSection event={content.event} sessions={content.agenda} />

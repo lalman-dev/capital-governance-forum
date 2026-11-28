@@ -10,6 +10,7 @@ const FOOTER_NAV_LINKS = [
   { href: "/#about", label: "About IFS Copperleaf" },
   { href: "/privacy", label: "Privacy Notice" },
   { href: "/terms", label: "Terms" },
+  { href: "/admin/login", label: "Admin Login" },
 ] as const;
 
 export function SiteFooter({
