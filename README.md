@@ -26,7 +26,7 @@ The project began as an event-website assignment and grew into a broader platfor
 12. [Rate limiting](#rate-limiting)
 13. [Transactional email and outbox](#transactional-email-and-outbox)
 14. [Testing and quality assurance](#testing-and-quality-assurance)
-15. [Performance (Lighthouse)](#performance-lighthouse)
+15. [Performance (PageSpeed Insights)](#performance-pagespeed-insights)
 16. [Project structure](#project-structure)
 17. [Event content architecture](#event-content-architecture)
 18. [Environment configuration](#environment-configuration)
@@ -356,9 +356,11 @@ Automated tests do not cover every workflow, and automated accessibility checks 
 
 ---
 
-## Performance (Lighthouse)
+## Performance (PageSpeed Insights)
 
-Lighthouse **mobile** audit, November 28, 2026. Lighthouse 13.6.0, Moto G Power emulation, Slow 4G.
+Audit of the production deployment (https://capital-governance-forum.vercel.app/) run through **PageSpeed Insights**, mobile, on **November 28, 2026, 6:58 PM (GMT+4)**.
+
+**Test conditions:** emulated Moto G Power, Lighthouse 13.6.0, HeadlessChromium 157, Slow 4G throttling, single page session, initial page load.
 
 | Category | Score |
 |---|---:|
@@ -366,6 +368,7 @@ Lighthouse **mobile** audit, November 28, 2026. Lighthouse 13.6.0, Moto G Power 
 | Accessibility | 100 |
 | Best Practices | 96 |
 | SEO | 100 |
+| Agentic Browsing | 2/2 |
 
 | Metric | Result |
 |---|---:|
@@ -375,9 +378,28 @@ Lighthouse **mobile** audit, November 28, 2026. Lighthouse 13.6.0, Moto G Power 
 | Cumulative Layout Shift | 0 |
 | Speed Index | 3.9 s |
 
-These are **lab measurements** from emulated conditions, not real-user monitoring data. No desktop results are reported here.
+**How to read these numbers**
 
-The design favours a light page: server-first rendering, no external UI or icon libraries, system-free typography via a single self-hosted font through `next/font`, and original CSS/SVG graphics instead of heavy imagery.
+- They are **lab results** from emulated conditions. PageSpeed Insights reported **no real-user (field) data** for this URL, so nothing here describes real-user experience.
+- Only the mobile run is reported. No desktop results are included.
+- "Agentic Browsing" is a new Lighthouse category that checks how well a page works for AI agents. Lighthouse labels it as still under development and subject to change.
+
+**Open findings from the same report**
+
+These are the opportunities PageSpeed flagged. They do not block the scores above, but they are the next things to look at.
+
+| Finding | Estimated impact |
+|---|---|
+| Render-blocking requests | about 120 ms |
+| Improve image delivery | about 154 KiB |
+| Legacy JavaScript | about 12 KiB |
+| Reduce unused JavaScript | about 20 KiB |
+| Long main-thread tasks | 1 long task found |
+| Best Practices: CSP effectiveness against XSS, COOP origin isolation, Trusted Types | flagged under Trust and Safety |
+
+Accessibility scored 100, but Lighthouse itself notes that automated checks cover only a subset of issues. Its manual checklist (focus order, keyboard operation, focus not trapped, landmarks, labels on custom controls) still needs a human pass. The SEO report also lists structured data validity as a manual check.
+
+The design favours a light page: server-first rendering, no external UI or icon libraries, one font loaded through `next/font`, and original CSS/SVG graphics instead of heavy imagery.
 
 ---
 
@@ -549,7 +571,7 @@ Status labels reflect what is described by the project maintainers; items marked
 | AI Decision Brief | Implemented; requires Gemini API key |
 | Unit and integration tests | Implemented |
 | E2E and accessibility tests | Implemented; coverage is not exhaustive |
-| Lighthouse mobile audit | Completed (lab results above) |
+| PageSpeed Insights mobile audit | Completed (lab results above; no field data available) |
 
 ---
 
