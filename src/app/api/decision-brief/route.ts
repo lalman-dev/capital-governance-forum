@@ -165,6 +165,7 @@ export async function POST(request: Request) {
 
         logger.error("Decision brief generation failed.", {
             errorName: error instanceof Error ? error.name : "UnknownError",
+            errorMessage: error instanceof Error ? error.message : String(error),
         });
 
         return NextResponse.json(

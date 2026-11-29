@@ -23,6 +23,7 @@
     "@supabase/supabase-js": "^2.49.4",
     "drizzle-orm": "^0.45.4",
     "next": "^15.3.2",
+    "openai": "^7.65.0",
     "postgres": "^3.4.5",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

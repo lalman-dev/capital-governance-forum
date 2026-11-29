@@ -1,18 +1,25 @@
 import "server-only";
-import { GoogleGenAI } from "@google/genai";
+
+import OpenAI from "openai";
 import { getServerEnv } from "../env";
 
-let client: GoogleGenAI | null = null;
+let client: OpenAI | null = null;
 
-export function getGeminiClient(): GoogleGenAI {
+export function getOpenAIClient(): OpenAI {
     if (client) return client;
 
-    const apiKey = getServerEnv().GEMINI_API_KEY;
+    const apiKey = getServerEnv().GROQ_API_KEY;
 
     if (!apiKey) {
-        throw new Error("GEMINI_API_KEY is not configured");
+        throw new Error("GROQ_API_KEY is not configured");
     }
 
-    client = new GoogleGenAI({ apiKey });
+    client = new OpenAI({
+        apiKey,
+        baseURL: "https://api.groq.com/openai/v1",
+        timeout: 30_000,
+        maxRetries: 1,
+    });
+
     return client;
 }
