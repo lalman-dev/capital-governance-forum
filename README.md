@@ -34,7 +34,9 @@ The project began as an event-website assignment and grew into a broader platfor
 20. [Database migration workflow](#database-migration-workflow)
 21. [Deployment](#deployment)
 22. [Engineering principles](#engineering-principles)
-23. [Project status](#project-status)
+23. [Engineering decisions and trade-offs](#engineering-decisions-and-trade-offs)
+24. [Limitations, improvements and lessons](#current-limitations)
+25. [Current project status](#current-project-status)
 
 ---
 
@@ -336,9 +338,9 @@ Email uses **Resend** with a **transactional outbox**.
 | Outbox implementation | Implemented |
 | Dispatch API endpoint (`/api/internal/email`) | Implemented; processes due jobs |
 | Manual dispatch | Supported |
-| Automatic five-minute schedule (`*/5 * * * *`) | **Not active on Vercel Hobby**: sub-daily cron requires Vercel Pro or Enterprise |
+| Automatic five-minute schedule (`*/5 * * * *`) | **Not active.** A Vercel Cron config targeting this interval was removed (`vercel.json` no longer exists) because it was incompatible with the current Vercel plan; sub-daily cron needs Pro or Enterprise |
 
-Until the project is on a plan that supports this schedule (or an external scheduler calls the dispatch endpoint), queued emails are delivered only when dispatch is triggered. See [`docs/email-setup.md`](docs/email-setup.md) for the operational guide.
+The dispatch endpoint exists, but nothing calls it on a schedule today. Queued emails are delivered only when dispatch is triggered manually. Options for the future: a Vercel plan with sub-daily cron, or an external scheduler that calls the endpoint with its shared secret. See [`docs/email-setup.md`](docs/email-setup.md) for the operational guide.
 
 ---
 
@@ -349,6 +351,18 @@ Until the project is on a plan that supports this schedule (or an external sched
 | Unit / integration | Vitest, React Testing Library | Content validation, registration schemas, lifecycle state machine, security utilities, reference generation, auth and authorisation logic, rate limiting, database logic, API validation, email outbox |
 | End-to-end | Playwright | Desktop and mobile projects, navigation, page rendering, registration-related flows, responsive behaviour |
 | Accessibility | `@axe-core/playwright` | Automated checks on rendered pages |
+
+**Latest local verification checkpoint** (as reported by the maintainer, not a permanent guarantee):
+
+```text
+TypeScript:        PASS
+ESLint:            PASS
+Test files:        19 passed
+Tests:             125 passed
+Production build:  PASS
+```
+
+What these protect against: invalid input reaching the database (schemas), illegal registration status changes (lifecycle), unauthorised admin access (authorisation), duplicate or racing writes (atomic updates, rate limiting), lost or duplicated emails (outbox), and malformed AI output reaching the UI (response validation). Run the project's scripts from `package.json` to reproduce.
 
 Automated tests do not cover every workflow, and automated accessibility checks catch only part of what matters. Passing axe checks is not a claim of full WCAG compliance; manual review with keyboard and assistive technology is still needed.
 
@@ -549,6 +563,56 @@ A live deployment does not mean every backend integration is production-ready. E
 - **Separation of concerns.** Content, UI, business logic, persistence and external providers live in separate modules.
 - **Testability.** Interfaces such as the rate limiter allow test doubles.
 - **Accessibility and restraint.** Semantic markup, keyboard support, reduced motion, minimal client JavaScript.
+
+---
+
+## Engineering decisions and trade-offs
+
+The rationale below is engineering reasoning inferred from the architecture, not a record of formal decision documents.
+
+| Decision | Why | Trade-off |
+|---|---|---|
+| Application-based registration with review | An invitation-only executive event needs curation, not auto-confirmation | Adds an admin workflow and a status lookup to build and maintain |
+| Explicit lifecycle with conditional updates | Prevents stale or concurrent status changes from overwriting each other | More careful write logic than a plain `UPDATE` |
+| Server-side validation (Zod) on top of form checks | Client checks are bypassable | Validation rules live in two places in the UI and API |
+| Admin allowlist separate from Supabase Auth | Authentication alone must not grant admin rights | Admins must be provisioned in the database as well as in Auth |
+| RLS enabled, no public policies, server-only DB access | Public clients cannot read tables via the Data API | All data access must go through application code |
+| Email outbox instead of sending inline | Registration succeeds even if the email provider is down | Needs a dispatcher; delivery is not instant without a scheduler |
+| Database-backed rate limiter | Works on serverless without extra infrastructure such as Redis | Adds database writes on public endpoints |
+| AI output schema plus Zod validation | Model output is probabilistic; the UI should only render validated structure | Some responses are rejected rather than shown |
+| AI kept as a supplementary feature | The event is the product; the brief demonstrates a capability | Less prominence for the AI work |
+| Typography-led, restrained design | Suits a senior audience and keeps the page light | Less visual spectacle than a typical event site |
+| Cron removed from Vercel config | The five-minute schedule was incompatible with the current plan | Automatic email dispatch is not active |
+
+---
+
+## Current limitations
+
+- Automatic email dispatch is not scheduled (see above).
+- PageSpeed Insights flagged small opportunities: image delivery, legacy JavaScript, unused JavaScript, render-blocking requests and one long main-thread task.
+- Lighthouse and PageSpeed figures are lab results; no real-user monitoring or field data exists for the site.
+- Automated accessibility checks do not replace manual keyboard and assistive-technology testing, and this README does not claim a specific WCAG conformance level.
+- AI output is probabilistic and can be incomplete or wrong; it is decision support only.
+- Test coverage is broad but not exhaustive.
+
+## Future improvements
+
+These are plans, not implemented features.
+
+- An active scheduler for outbox dispatch.
+- Error monitoring and production observability.
+- Real-user performance monitoring.
+- Responsive image optimisation and trimming unused or legacy JavaScript.
+- AI evaluation tests for brief quality and validation failures.
+- Expanded integration and manual accessibility testing.
+
+## Lessons learned
+
+- **The interface was the smaller part.** Registration, review, email and security took more design effort than the pages themselves.
+- **Lifecycle rules belong in the backend.** Conditional, atomic updates removed a whole class of race conditions that front-end checks cannot prevent.
+- **Hosting constraints are design inputs.** Plan limits on cron forced a clear split between "the endpoint exists" and "it runs automatically", and honest documentation of that gap.
+- **Validate AI output like any untrusted input.** Schema plus Zod validation keeps unpredictable output away from the UI.
+- **Measure before claiming.** Lab scores are useful, but they are not field data, and the README says so.
 
 ---
 
