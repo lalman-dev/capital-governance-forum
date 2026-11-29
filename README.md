@@ -4,9 +4,23 @@
 
 **Live deployment:** https://capital-governance-forum.vercel.app/
 
-Capital Governance Forum UAE is a full-stack web platform built around an invitation-only executive roundtable on capital allocation, investment prioritisation, capital governance, risk and long-term value. It pairs a bespoke editorial event website with an application-based delegate registration workflow, an authenticated admin review system, a PostgreSQL backend, a transactional email outbox, layered security controls, and a supplementary AI-assisted **Capital Allocation Decision Brief**.
+Capital Governance Forum UAE is a full-stack platform built around an invitation-only executive roundtable on capital allocation, investment prioritization, capital governance, risk and long-term value. It combines a bespoke editorial event website with an application-based delegate registration workflow, an authenticated administrative review system, a PostgreSQL backend, transactional email infrastructure, layered security controls, and a supplementary AI-assisted **Capital Allocation Decision Brief**.
 
-The project began as an event-website assignment and grew into a broader platform. The event remains its primary identity; the AI feature is an additional engineering capability, not the point of the product.
+The project began as an event-website assignment and evolved into a broader web application. The event remains the product's primary identity; the Decision Brief is an additional engineering capability.
+
+---
+
+## Engineering highlights
+
+- **Full-stack architecture:** Next.js App Router, React, strict TypeScript, PostgreSQL and Drizzle ORM.
+- **Delegate application workflow:** Server-side validation, application references, controlled status transitions and human review.
+- **Administrative authorization:** Supabase authentication paired with a database-backed allowlist; authentication alone does not grant administrative access.
+- **Data integrity:** Transactions, conditional state updates, audit logging and concurrency-aware processing.
+- **Transactional email:** Database-backed outbox, idempotency, retry handling, worker fencing and stale-job recovery.
+- **Security:** Row-Level Security, request validation, origin guards, server-side rate limiting and pseudonymized IP identifiers.
+- **AI decision support:** Deterministic portfolio calculations and optimization, followed by Groq-generated qualitative analysis using structured output and Zod validation.
+- **Quality:** Type checking, linting, unit/integration tests, Playwright and automated accessibility checks.
+- **Measured performance:** Production PageSpeed/Lighthouse results documented with test conditions and limitations.
 
 ---
 
@@ -18,7 +32,7 @@ The project began as an event-website assignment and grew into a broader platfor
 4. [Delegate registration](#delegate-registration)
 5. [Registration status lookup](#registration-status-lookup)
 6. [Administrative system](#administrative-system)
-7. [Capital Allocation Decision Brief (AI)](#capital-allocation-decision-brief-ai)
+7. [Capital Allocation Decision Brief](#capital-allocation-decision-brief)
 8. [Architecture](#architecture)
 9. [Technology stack](#technology-stack)
 10. [Database architecture](#database-architecture)
@@ -26,48 +40,50 @@ The project began as an event-website assignment and grew into a broader platfor
 12. [Rate limiting](#rate-limiting)
 13. [Transactional email and outbox](#transactional-email-and-outbox)
 14. [Testing and quality assurance](#testing-and-quality-assurance)
-15. [Performance (PageSpeed Insights)](#performance-pagespeed-insights)
-16. [Project structure](#project-structure)
-17. [Event content architecture](#event-content-architecture)
-18. [Environment configuration](#environment-configuration)
-19. [Local development](#local-development)
-20. [Database migration workflow](#database-migration-workflow)
-21. [Deployment](#deployment)
-22. [Engineering principles](#engineering-principles)
-23. [Engineering decisions and trade-offs](#engineering-decisions-and-trade-offs)
-24. [Limitations, improvements and lessons](#current-limitations)
-25. [Current project status](#current-project-status)
+15. [Performance](#performance)
+16. [API overview](#api-overview)
+17. [Project structure](#project-structure)
+18. [Event content architecture](#event-content-architecture)
+19. [Environment configuration](#environment-configuration)
+20. [Local development](#local-development)
+21. [Database migration workflow](#database-migration-workflow)
+22. [Deployment](#deployment)
+23. [Engineering principles](#engineering-principles)
+24. [Engineering decisions and trade-offs](#engineering-decisions-and-trade-offs)
+25. [Limitations and future improvements](#limitations-and-future-improvements)
+26. [Current project status](#current-project-status)
+27. [License and usage](#license-and-usage)
 
 ---
 
 ## Overview
 
-The event is aimed at senior executives and decision-makers in asset-intensive sectors: energy, water, transport, ports, infrastructure, and oil and gas. The platform has to do two jobs well:
+The forum is aimed at senior executives and decision-makers in asset-intensive sectors such as energy, water, transport, ports, infrastructure, and oil and gas. The platform has two primary responsibilities:
 
-- **Communicate** the forum's purpose, agenda, speakers and value to a senior audience, with restraint and clarity.
-- **Handle delegate applications responsibly**: validate them, store them safely, route them through human review, and keep applicants informed.
+- **Communicate:** Present the forum's purpose, agenda, speakers, and value to a senior audience with restraint and clarity.
+- **Handle delegate applications responsibly:** Validate applications, store them safely, route them through human review, and support applicant follow-up.
+
+The implementation focuses on the application workflows and backend concerns that sit behind an event website—not just its presentation layer.
 
 ## Core capabilities
 
-| Area | What it provides |
+| Area | Capability |
 |---|---|
-| Event website | Bespoke, typography-led editorial site: hero, context, agenda, speakers, takeaways, sponsor, registration |
-| Registration | Application-based workflow with server-side validation and `pending_review` intake |
-| Status lookup | Reference-based lookup returning limited, privacy-aware data |
-| Admin | Supabase-authenticated, allowlist-authorised review of applications |
-| Database | PostgreSQL via Drizzle ORM, versioned SQL migrations, transactional state changes |
-| Security | Row-Level Security, Zod validation, origin guards, rate limiting, HMAC IP pseudonymisation |
-| Email | Database-backed transactional outbox with retry and concurrency-safe dispatch (Resend) |
-| AI | Gemini-powered `/decision-brief` producing a validated, structured executive brief |
-| Quality | Vitest, React Testing Library, Playwright, axe-core accessibility checks |
-
----
+| Event website | Editorial landing page, context, agenda, speakers, takeaways, sponsor and registration content |
+| Registration | Application-based intake with server-side validation and `pending_review` status |
+| Status lookup | Reference-based status lookup with a deliberately limited response |
+| Admin | Supabase-authenticated, allowlist-authorized application review |
+| Database | PostgreSQL through Drizzle ORM, versioned SQL migrations and transactional state changes |
+| Security | RLS, Zod validation, origin checks, rate limiting and HMAC IP pseudonymization |
+| Email | Database-backed transactional outbox and retryable dispatch using Resend |
+| AI decision support | Capital Allocation Decision Brief with deterministic analysis, Groq inference and validated structured output |
+| Quality | Vitest, React Testing Library, Playwright and axe-core accessibility checks |
 
 ## Event experience and design
 
-The site is deliberately not a generic event template. The direction is **premium, institutional, editorial and calm**: typography carries the hierarchy, whitespace is generous, and purple is used sparingly for emphasis.
+The visual direction is **premium, institutional, editorial and calm**. Typography establishes hierarchy, whitespace is generous, and purple is used sparingly for emphasis. The design avoids generic event-template styling and unnecessary motion or third-party UI dependencies.
 
-**Brand palette**
+### Brand palette
 
 | Token | Hex |
 |---|---|
@@ -79,104 +95,132 @@ The site is deliberately not a generic event template. The direction is **premiu
 | Grey | `#666766` |
 | Light Grey | `#E1EBEB` |
 
-**Typography:** Inter via `next/font/google`: extra-light display headlines, regular body text.
+**Typography:** Inter via `next/font/google`, with display headlines and restrained body typography.
 
-**Frontend approach**
+### Frontend approach
 
 - Next.js App Router with React and strict TypeScript.
-- Tailwind CSS v4 using CSS-first configuration; design tokens live as CSS custom properties and theme tokens in `src/app/globals.css`.
-- Component-based architecture, server-first rendering where applicable, with client components limited to interactive pieces (for example the mobile navigation and forms).
-- Responsive layouts for desktop, tablet and mobile, including a dedicated mobile menu rather than a shrunken desktop nav.
-
----
+- Tailwind CSS v4 with CSS-first configuration; design tokens are maintained in `src/app/globals.css`.
+- Component-based implementation and server-first rendering where appropriate.
+- Client components are limited to interactive elements such as forms and mobile navigation.
+- Responsive layouts for desktop, tablet and mobile.
+- Semantic HTML, visible focus states, keyboard interaction and reduced-motion support.
 
 ## Delegate registration
 
-Registration is an **application**, not an automatic confirmation. That fits an invitation-only executive event: the organisers review each applicant against the intended audience.
+Registration is an **application**, not an automatic confirmation. This reflects the curated audience of an invitation-only executive forum.
 
-Lifecycle:
+### Lifecycle
 
-```
+```text
 pending_review → approved | declined
 ```
 
-Further controlled transitions are handled by the lifecycle implementation.
+Additional transitions are controlled by the lifecycle implementation.
 
-How the workflow is structured:
+### Workflow
 
-- **Form and validation.** The browser form gives immediate feedback, but it is not trusted. Every submission is re-validated on the server with Zod schemas.
-- **Reference generation.** Each application receives a reference of the form `CGF-26-XXXXXXXX`, generated from a cryptographically secure random source.
-- **Intake status.** New applications are stored as `pending_review`.
-- **Review.** Admins approve or decline from the admin interface.
-- **Lifecycle enforcement.** Transition rules live in backend logic and the database layer, not frontend state. Updates are atomic and use optimistic status matching: a transition is applied only if the row is still in the expected status, so concurrent or stale updates cannot silently overwrite each other.
-- **Audit logging.** Lifecycle changes are recorded in an audit log.
+- **Form and validation:** Client-side feedback is provided, but browser validation is not trusted. Every submission is validated again on the server with Zod.
+- **Reference generation:** Applications receive references in the `CGF-26-XXXXXXXX` format, generated using a cryptographically secure random source.
+- **Intake:** New applications enter `pending_review`.
+- **Human review:** Authorized administrators approve or decline applications.
+- **Lifecycle enforcement:** Transition rules are enforced in backend/database logic. Conditional updates apply only when the record is in the expected prior state, protecting against stale or concurrent updates.
+- **Audit logging:** Administrative and lifecycle changes are recorded.
 
----
+### Registration flow
+
+```mermaid
+flowchart LR
+    A[Applicant submits form] --> B[Server validation and origin check]
+    B --> C[Rate limit]
+    C --> D[Create registration and outbox job in one transaction]
+    D --> E[pending_review]
+    E --> F{Admin review}
+    F -->|Approve| G[approved]
+    F -->|Decline| H[declined]
+```
 
 ## Registration status lookup
 
-Delegates can check an application using their registration reference.
+Applicants can check an application using their registration reference.
 
-- Input is validated server-side before any database access.
-- The response is deliberately narrow: it returns status information, not the full submitted record.
-- Lookup requests pass through the same security controls as other public API routes (origin checks and rate limiting).
+- Input is validated before database access.
+- Responses are deliberately narrow and do not expose the full application record.
+- Lookup requests are protected by the application's origin and rate-limit controls.
 
-This lets applicants follow up without exposing other people's personal data.
-
----
+This supports applicant follow-up without exposing other applicants' personal information.
 
 ## Administrative system
 
-Admins manage applications through a protected interface backed by:
+The administration experience is backed by:
 
 - **Supabase Auth** with `@supabase/ssr` for server-side session handling.
 - A **database-backed administrator allowlist** (`admin_users`).
 
-> **Authentication is not authorisation.** Signing in with Supabase proves who a user is; it does not make them an administrator. Every admin operation is checked server-side against the allowlist, and the check is **fail-closed**: if the user is missing from the allowlist, or the check cannot be completed, access is denied.
+> **Authentication is not authorization.** Supabase authentication establishes identity; it does not automatically grant administrator permissions. Every administrative operation checks allowlist membership on the server. Authorization is fail-closed: missing membership or an authorization-check failure results in denied access.
 
-Admin-only operations (reviewing applications and changing registration status) run through server-side code that verifies the session and allowlist membership before touching data, and lifecycle changes are written to the audit log.
+Administrative review and status changes run through server-side code, and lifecycle changes are written to the audit log.
 
----
-
-## Capital Allocation Decision Brief (AI)
+## Capital Allocation Decision Brief
 
 **Route:** `/decision-brief`
 
-A supplementary feature that shows how AI can help structure a capital allocation discussion. A user describes a scenario (competing investment priorities, a constrained budget, strategic objectives, execution readiness, planning horizon) and receives a structured executive brief.
+The Decision Brief is a supplementary decision-support capability that transforms a capital allocation scenario into a structured executive analysis.
 
-**Output sections**
+A user describes a scenario involving competing investment priorities, budget constraints, strategic objectives, execution readiness and planning horizons. The application prepares portfolio data and deterministic analysis before the AI interprets the supplied information and produces a brief.
+
+### Brief output
 
 - Executive summary
-- Investment rationale
+- Recommendation rationale
 - Trade-offs
 - Risks and mitigations
-- Committee questions
+- Investment committee questions
 - Data limitations
 
-**What it is and is not.** The brief is **decision support**. It helps organise analysis, surface trade-offs and prompt better questions for a committee. It is not financial advice, not an investment approval, not automated capital allocation, and not a substitute for due diligence or executive judgment.
+### Separation of responsibilities
 
-**Implementation**
+The quantitative engine and AI interpretation are deliberately separated:
 
-- Google Gemini through the `@google/genai` SDK, called **server-side only**; the API key is never sent to the browser.
-- Structured JSON output constrained by a response schema.
-- Server-side validation of the model response with Zod before anything reaches the UI.
-- Input validation, origin checks and rate limiting in front of the model call.
-- Deterministic scenario preparation and calculations run on the server so the model receives prepared data rather than raw free text alone.
+- **Deterministic analysis:** Application logic calculates and prepares portfolio metrics and optimization results.
+- **AI interpretation:** The model interprets the provided scenario and calculated information, then produces qualitative analysis.
+- **Structured generation:** Strict structured output constrains the model response to the expected shape.
+- **Runtime validation:** Zod validates the returned data before it is sent to the UI.
+
+The AI is not the source of truth for portfolio calculations. It is an interpretation layer that communicates calculated results and surfaces strategic considerations.
+
+### AI implementation
+
+- Provider: Groq inference API
+- SDK interface: OpenAI-compatible SDK
+- Model configured in the application: `openai/gpt-oss-20b`
+- Output: Strict structured JSON / JSON Schema response format
+- Validation: Zod schema validation after generation
+- Credentials: Server-side only; the API key is not sent to the browser
+- API route: Input validation, origin verification and rate limiting before inference
+
+The schema defines the required brief fields, including nested risk information. A response that does not pass validation is not accepted as a valid brief.
+
+### Intended use and limitations
+
+The Decision Brief is decision support. It is not financial advice, investment approval, automated capital allocation, or a substitute for due diligence and executive judgment. AI output can still be inaccurate or incomplete even when it conforms to the expected schema.
+
+### Decision Brief flow
 
 ```mermaid
 flowchart TD
-    A[User scenario] --> B[Client validation]
-    B --> C[Server API route]
-    C --> D[Security and origin checks]
+    A[User scenario] --> B[Input validation]
+    B --> C[API route]
+    C --> D[Origin verification]
     D --> E[Rate limiting]
-    E --> F[Scenario preparation and server-side calculations]
-    F --> G[Gemini API]
-    G --> H[Structured JSON response]
-    H --> I[Zod validation]
-    I --> J[Executive decision brief]
+    E --> F[Deterministic portfolio analysis]
+    F --> G[Optimization engine]
+    G --> H[Calculated portfolio data]
+    H --> I[Groq inference]
+    I --> J[Strict structured output]
+    J --> K[Zod validation]
+    K --> L[Executive decision brief]
 ```
-
----
 
 ## Architecture
 
@@ -190,18 +234,18 @@ flowchart LR
         A[Admin interface]
     end
 
-    subgraph Application["Application (Next.js server)"]
+    subgraph Application[Next.js application]
         API[API routes and server actions]
         V[Zod validation]
         L[Registration lifecycle]
-        AU[Authentication and authorisation]
+        AU[Authentication and authorization]
         RL[Rate limiting]
     end
 
     subgraph Infrastructure
         PG[(PostgreSQL)]
         SA[Supabase Auth]
-        GM[Gemini]
+        GR[Groq inference]
         RS[Resend]
         OB[(Email outbox)]
     end
@@ -219,162 +263,164 @@ flowchart LR
     RL --> PG
     AU --> SA
     AU --> PG
-    API --> GM
+    API --> GR
     L --> OB
     OB --> RS
 ```
-
----
 
 ## Technology stack
 
 | Purpose | Technology |
 |---|---|
-| Framework | Next.js (App Router), React, TypeScript (strict) |
+| Framework | Next.js App Router |
+| UI | React |
+| Language | TypeScript (strict) |
 | Styling | Tailwind CSS v4, CSS custom properties, Inter |
-| Backend | Next.js server routes, Zod |
+| Backend | Next.js server routes, server actions and Zod |
 | Database | PostgreSQL (Supabase), Drizzle ORM, Drizzle Kit |
-| Auth | Supabase Auth, `@supabase/ssr` |
-| Security | PostgreSQL RLS, HMAC-SHA256, CSPRNG utilities |
-| AI | Google Gemini, `@google/genai` |
-| Email | Resend, PostgreSQL-backed outbox |
+| Authentication | Supabase Auth, `@supabase/ssr` |
+| Security | PostgreSQL RLS, HMAC-SHA256 and cryptographically secure random utilities |
+| AI | Groq inference API through an OpenAI-compatible SDK, configured model `openai/gpt-oss-20b`, strict structured output and Zod validation |
+| Email | Resend, PostgreSQL-backed transactional outbox |
 | Testing | Vitest, React Testing Library, Playwright, `@axe-core/playwright` |
 | Hosting | Vercel, Supabase |
-
----
 
 ## Database architecture
 
 PostgreSQL is the system of record, accessed through Drizzle ORM.
 
-**Main structures**
+### Main structures
 
-| Table | Role |
+| Table / structure | Role |
 |---|---|
 | `registrations` | Delegate applications, reference and lifecycle status |
-| `admin_users` | Administrator allowlist used for authorisation |
-| audit log | Record of lifecycle and administrative actions |
-| rate-limit records | Persistent counters for request limiting |
-| email outbox | Durable queue of transactional email jobs |
+| `admin_users` | Administrator allowlist for authorization |
+| Audit log | Record of lifecycle and administrative actions |
+| Rate-limit records | Persistent request counters |
+| Email outbox | Durable queue of transactional email jobs |
 
-**Practices**
+### Practices
 
-- Typed schema definitions (`src/db/schema.ts`) shared with application code.
-- Version-controlled SQL migrations (`src/db/migrations/`); schema changes are reviewed as SQL, never applied ad hoc.
-- PostgreSQL transactions for multi-step changes, so related writes succeed or fail together (for example, a status change and its outbox job).
-- Atomic, conditional updates for lifecycle transitions (optimistic status matching).
-- Lazy database client initialisation (`src/db/index.ts`), so importing the module does not open a connection during builds or in code paths that never touch the database.
-- Database access happens server-side only.
-
----
+- Typed schema definitions in `src/db/schema.ts` shared with application code.
+- Version-controlled SQL migrations in `src/db/migrations/`; schema changes are reviewed rather than applied ad hoc.
+- Transactions for multi-step changes so related writes succeed or fail together.
+- Atomic conditional updates for lifecycle transitions.
+- Lazy database client initialization so imports do not unnecessarily connect during builds or code paths that do not use the database.
+- Database access is server-side only.
 
 ## Security and privacy
 
-Controls are layered; no single layer is relied on alone. This list describes implemented controls, not a guarantee of invulnerability.
+Security controls are layered. This documentation describes implemented controls, not a guarantee of invulnerability.
 
-**Database**
+### Database
 
 - Row-Level Security is enabled on application tables.
-- No permissive `anon` or `authenticated` policies; privileges are explicitly revoked, which blocks direct access through the Supabase Data API.
-- The application reaches Postgres through a privileged **server-side** connection. Public clients never query tables directly.
+- Public `anon` and `authenticated` access policies are not permissively configured; privileges are explicitly revoked where required to block direct Data API access.
+- The application accesses PostgreSQL through a privileged server-side connection. Public clients do not directly query application tables.
 
-**Application**
+### Application
 
-- Zod validation of all request bodies and environment variables, on the server.
-- Origin guards on state-changing public endpoints.
-- Database-backed rate limiting (see below).
-- Server-side authentication plus allowlist authorisation, fail-closed.
-- Server-only secrets are kept out of client bundles and out of Git.
+- Zod validation for request bodies and environment configuration.
+- Origin checks on state-changing public endpoints.
+- Server-side rate limiting.
+- Server-side authentication plus allowlist authorization for admin operations.
+- Server-only secrets are excluded from client bundles and Git.
 
-**Privacy**
+### Privacy
 
-- PII-conscious structured logging.
-- IP addresses are pseudonymised using **HMAC-SHA256** with a server-side secret before use in rate limiting or logs.
-- Registration references use a CSPRNG, so they are not guessable or sequential.
-- The status lookup returns limited data.
-- Audit logs are designed to avoid storing personal data where possible.
+- Structured logging designed to avoid unnecessary personally identifiable information.
+- IP addresses are pseudonymized using HMAC-SHA256 with a server-side secret before use in rate-limiting identifiers.
+- Registration references use a cryptographically secure random source and are not sequential.
+- Status lookup returns limited data.
+- Audit logs avoid storing personal data where possible.
 
-**Cryptographic utilities**
+### Cryptographic utilities
 
-- CSPRNG-based reference generation (`CGF-26-XXXXXXXX`).
-- HMAC-SHA256 IP hashing.
-- Signed form tokens with secure validation.
-
----
+- Cryptographically secure registration reference generation (`CGF-26-XXXXXXXX`).
+- HMAC-SHA256 pseudonymization for IP-derived identifiers.
+- Signed form tokens with server-side validation.
 
 ## Rate limiting
 
 Public endpoints are protected by a PostgreSQL-backed rate limiter.
 
-- Counters are stored in the database and updated with an **atomic UPSERT**, so concurrent requests cannot race past the limit.
-- Limits are enforced server-side, and keys use pseudonymised identifiers rather than raw IPs.
-- The limiter sits behind an interface, so tests can use an in-memory test double instead of a database.
+- Counters are stored in PostgreSQL and updated atomically, avoiding race conditions in concurrent requests.
+- Limits are enforced server-side.
+- Rate-limit keys use pseudonymized identifiers rather than raw IP addresses.
+- The rate limiter is abstracted so tests can use an in-memory implementation.
 
-Server-side limits matter because client-side checks are trivially bypassed, and the registration, lookup and AI endpoints are all public and each has a cost (database writes, email, model calls).
-
----
+Server-side controls matter because client-side checks can be bypassed. Registration, status lookup and AI endpoints all have resource costs and public exposure.
 
 ## Transactional email and outbox
 
-Email uses **Resend** with a **transactional outbox**.
+Email uses Resend with a transactional outbox.
 
-**Why an outbox.** Sending email directly inside a registration request couples data integrity to a third-party service: if the provider is slow or down, either the registration fails or the email is silently lost. Instead, the email job is written to the database in the **same transaction** as the registration. Delivery then happens separately and can be retried.
+### Why an outbox?
+Sending email inline with registration couples the registration request to an external provider. If the provider is slow or unavailable, registration could fail or email delivery could be lost. The outbox stores the email job in the same database transaction as the application; delivery is processed separately and can be retried.
 
-**Supported emails:** registration received, seat confirmed.
+**Supported email types:** registration received and seat confirmed.
 
-**Reliability features**
+### Reliability features
 
 - Idempotency keys to prevent duplicate jobs.
-- `FOR UPDATE SKIP LOCKED` for concurrency-safe job claiming across workers.
-- Attempt-count worker fencing so a stale worker cannot overwrite a newer attempt.
-- Stale-lock recovery for jobs claimed by a worker that died.
-- Exponential backoff (1, 2, 4, then 8 minutes) with a bounded maximum number of attempts.
-- Per-email timeout and structured logging of failures.
+- `FOR UPDATE SKIP LOCKED` for concurrency-safe job claiming.
+- Attempt-count fencing so a stale worker cannot overwrite a newer attempt.
+- Stale-lock recovery for jobs claimed by a worker that stopped.
+- Exponential backoff with a bounded maximum number of attempts.
+- Per-email timeout and structured failure logging.
 
-**Dispatch and scheduling**
+### Dispatch and scheduling
 
-| Piece | State |
+| Component | Status |
 |---|---|
 | Outbox implementation | Implemented |
-| Dispatch API endpoint (`/api/internal/email`) | Implemented; processes due jobs |
+| Dispatch endpoint (`/api/internal/email`) | Implemented; processes due jobs |
 | Manual dispatch | Supported |
-| Automatic five-minute schedule (`*/5 * * * *`) | **Not active.** A Vercel Cron config targeting this interval was removed (`vercel.json` no longer exists) because it was incompatible with the current Vercel plan; sub-daily cron needs Pro or Enterprise |
+| Automatic five-minute schedule | Not active on the current Vercel plan |
 
-The dispatch endpoint exists, but nothing calls it on a schedule today. Queued emails are delivered only when dispatch is triggered manually. Options for the future: a Vercel plan with sub-daily cron, or an external scheduler that calls the endpoint with its shared secret. See [`docs/email-setup.md`](docs/email-setup.md) for the operational guide.
+The dispatch endpoint exists, but automatic scheduling is not active. Queued emails are delivered when dispatch is triggered. Scheduling can be added through an eligible Vercel plan or an external scheduler that calls the protected endpoint.
 
----
+See [`docs/email-setup.md`](docs/email-setup.md) for the operational guide.
 
 ## Testing and quality assurance
 
-| Layer | Tooling | Typical coverage |
+| Layer | Tooling | Focus |
 |---|---|---|
-| Unit / integration | Vitest, React Testing Library | Content validation, registration schemas, lifecycle state machine, security utilities, reference generation, auth and authorisation logic, rate limiting, database logic, API validation, email outbox |
-| End-to-end | Playwright | Desktop and mobile projects, navigation, page rendering, registration-related flows, responsive behaviour |
-| Accessibility | `@axe-core/playwright` | Automated checks on rendered pages |
+| Unit and integration | Vitest, React Testing Library | Content validation, schemas, lifecycle, security utilities, reference generation, authorization, rate limiting, database logic, API validation and email outbox |
+| End-to-end | Playwright | Desktop/mobile rendering, navigation and registration-related workflows |
+| Accessibility | `@axe-core/playwright` | Automated accessibility checks on rendered pages |
 
-**Latest local verification checkpoint** (as reported by the maintainer, not a permanent guarantee):
+### Verification checkpoint
+
+At the last recorded verification checkpoint:
 
 ```text
-TypeScript:        PASS
-ESLint:            PASS
-Test files:        19 passed
-Tests:             125 passed
+TypeScript:       PASS
+ESLint:           PASS
+Test files:       19 passed
+Tests:            125 passed
 Production build:  PASS
 ```
 
-What these protect against: invalid input reaching the database (schemas), illegal registration status changes (lifecycle), unauthorised admin access (authorisation), duplicate or racing writes (atomic updates, rate limiting), lost or duplicated emails (outbox), and malformed AI output reaching the UI (response validation). Run the project's scripts from `package.json` to reproduce.
+After the AI provider was switched to Groq, `npm run check` passed again and the Decision Brief was exercised manually in a local environment, where it returned a generated brief. The counts above predate that change, so re-run the commands to reproduce current results.
 
-Automated tests do not cover every workflow, and automated accessibility checks catch only part of what matters. Passing axe checks is not a claim of full WCAG compliance; manual review with keyboard and assistive technology is still needed.
+Automated tests do not cover every workflow. Accessibility tooling detects only a subset of issues; manual keyboard and assistive-technology review remains necessary. Passing automated checks is not a claim of full WCAG conformance.
 
-**Accessibility practices:** semantic HTML, a logical heading hierarchy, visible focus states, skip link, labelled form fields, keyboard-operable navigation (including the mobile menu), and `prefers-reduced-motion` support.
+### Accessibility practices
 
----
+- Semantic HTML and logical heading hierarchy.
+- Skip link and visible focus states.
+- Labelled form controls.
+- Keyboard-operable navigation and mobile menu.
+- Reduced-motion support.
 
-## Performance (PageSpeed Insights)
+## Performance
 
-Audit of the production deployment (https://capital-governance-forum.vercel.app/) run through **PageSpeed Insights**, mobile, on **November 28, 2026, 6:58 PM (GMT+4)**.
+The following PageSpeed Insights mobile audit was recorded for the production deployment on **November 28, 2026, at 6:58 PM (GMT+4)**.
 
-**Test conditions:** emulated Moto G Power, Lighthouse 13.6.0, HeadlessChromium 157, Slow 4G throttling, single page session, initial page load.
+**Test conditions:** emulated Moto G Power, Lighthouse 13.6.0, HeadlessChromium 157, Slow 4G throttling, single page session and initial page load.
+
+### Scores
 
 | Category | Score |
 |---|---:|
@@ -384,6 +430,8 @@ Audit of the production deployment (https://capital-governance-forum.vercel.app/
 | SEO | 100 |
 | Agentic Browsing | 2/2 |
 
+### Metrics
+
 | Metric | Result |
 |---|---:|
 | First Contentful Paint | 0.9 s |
@@ -392,46 +440,58 @@ Audit of the production deployment (https://capital-governance-forum.vercel.app/
 | Cumulative Layout Shift | 0 |
 | Speed Index | 3.9 s |
 
-**How to read these numbers**
+### Context and limitations
 
-- They are **lab results** from emulated conditions. PageSpeed Insights reported **no real-user (field) data** for this URL, so nothing here describes real-user experience.
-- Only the mobile run is reported. No desktop results are included.
-- "Agentic Browsing" is a new Lighthouse category that checks how well a page works for AI agents. Lighthouse labels it as still under development and subject to change.
+- These are lab results from emulated conditions, not real-user performance data.
+- PageSpeed reported no field data for the URL at the time of the audit.
+- Only the mobile run is documented here; desktop results are not represented.
+- Lighthouse's Agentic Browsing category is evolving and may change.
 
-**Open findings from the same report**
+### Findings
 
-These are the opportunities PageSpeed flagged. They do not block the scores above, but they are the next things to look at.
+The report flagged the items below. They did not prevent the reported scores, but they remain areas for improvement.
 
 | Finding | Estimated impact |
 |---|---|
 | Render-blocking requests | about 120 ms |
 | Improve image delivery | about 154 KiB |
 | Legacy JavaScript | about 12 KiB |
-| Reduce unused JavaScript | about 20 KiB |
-| Long main-thread tasks | 1 long task found |
-| Best Practices: CSP effectiveness against XSS, COOP origin isolation, Trusted Types | flagged under Trust and Safety |
+| Unused JavaScript | about 20 KiB |
+| Long main-thread tasks | 1 long task |
+| Best Practices: CSP effectiveness, COOP origin isolation, Trusted Types | flagged for review |
 
-Accessibility scored 100, but Lighthouse itself notes that automated checks cover only a subset of issues. Its manual checklist (focus order, keyboard operation, focus not trapped, landmarks, labels on custom controls) still needs a human pass. The SEO report also lists structured data validity as a manual check.
+The implementation favors server-first rendering, limited client-side JavaScript, a single font family and original CSS/SVG graphics over heavy image or UI dependencies.
 
-The design favours a light page: server-first rendering, no external UI or icon libraries, one font loaded through `next/font`, and original CSS/SVG graphics instead of heavy imagery.
+## API overview
 
----
+Routes are taken from the project structure; confirm methods and payloads in the route handlers.
+
+| Endpoint | Purpose | Protection |
+|---|---|---|
+| `/api/registrations` | Submit a delegate application | Server-side validation, origin check, rate limiting |
+| `/api/registration-status` | Look up an application by reference | Input validation, origin check, rate limiting, limited response |
+| `/api/decision-brief` | Generate a Decision Brief | Input validation, origin check, rate limiting, server-side AI credentials |
+| `/api/internal/email` | Dispatch due outbox jobs | Protected by a shared dispatch secret |
+| `/api/health` | Health check | Public |
+
+Administrative operations are performed server-side behind Supabase authentication and the `admin_users` allowlist.
 
 ## Project structure
 
-Illustrative; check the repository for the current layout.
+Illustrative structure; verify the repository for the latest layout.
 
 ```text
 src/
 ├── app/
-│   ├── admin/                  # Admin interface (protected)
+│   ├── admin/                  # Protected admin interface
 │   ├── api/
 │   │   ├── health/
 │   │   ├── registrations/
 │   │   ├── registration-status/
+│   │   ├── decision-brief/
 │   │   └── internal/email/     # Outbox dispatch endpoint
-│   ├── decision-brief/         # AI Decision Brief
-│   ├── globals.css             # Design tokens (Tailwind v4)
+│   ├── decision-brief/         # Capital Allocation Decision Brief
+│   ├── globals.css             # Tailwind v4 design tokens and styles
 │   ├── layout.tsx
 │   ├── page.tsx
 │   └── robots.ts
@@ -442,7 +502,7 @@ src/
 │   └── shared/
 ├── content/                    # Typed event content
 ├── db/
-│   ├── index.ts                # Lazy client
+│   ├── index.ts                # Lazy database client
 │   ├── schema.ts
 │   └── migrations/
 └── lib/
@@ -461,183 +521,175 @@ docs/
 └── email-setup.md
 ```
 
----
-
 ## Event content architecture
 
-Event information is separated from UI components in `src/content/`: event metadata, agenda, speakers, partners and attendee preparation.
+Event information is separated from UI components in `src/content/`, including event metadata, agenda, speakers, partners and attendee preparation.
 
-- **Typed and validated.** Content is strongly typed and validated with Zod.
-- **Single source of truth.** Updating a date, a time or a speaker means editing content, not components.
-- **Derived values.** Agenda times are stored as offsets from the start time, so changing the start time updates the whole run-of-show.
-- **Placeholders stay honest.** Unconfirmed items (for example a speaker not yet announced) render as "to be announced" rather than invented details.
-
----
+- **Typed content:** Event content is strongly typed and validated with Zod.
+- **Single source of truth:** Content changes are made in content modules rather than scattered through UI components.
+- **Derived values:** Agenda times are stored as offsets from the event start time so changing the start time can update the schedule consistently.
+- **Honest placeholders:** Unconfirmed content is represented as unconfirmed rather than invented.
 
 ## Environment configuration
 
-Environment variables are validated at startup with Zod, so a misconfigured deployment fails loudly rather than behaving unpredictably. Names below are categories with placeholder values; see `.env.example` for the authoritative list.
+Environment variables are validated with Zod. `.env.example` is the authoritative list of names and required configuration for the current checkout; values below are illustrative placeholders only.
 
 | Category | Purpose |
 |---|---|
-| Database | Server-side Postgres connection string |
-| Supabase | Project URL and public anon key (client-safe), plus any server-only keys |
-| Security | Secrets for HMAC IP hashing and form-token signing |
+| Database | Server-side PostgreSQL connection strings |
+| Supabase | Project URL and client-safe anon key, plus server-only credentials where configured |
+| Security | HMAC/IP hashing and form-token signing secrets |
 | Email | Resend API key and sender address |
-| AI | Gemini API key |
-| Cron / dispatch | Shared secret protecting the dispatch endpoint |
+| AI | Groq API key for server-side Decision Brief generation |
+| Dispatch | Secret protecting the internal email-dispatch endpoint |
 
-```bash
-# Illustrative placeholders only. Never commit real values.
+Example placeholders:
+
+```env
 DATABASE_URL="postgresql://user:password@host:5432/dbname"
 NEXT_PUBLIC_SUPABASE_URL="https://your-project.supabase.co"
-GEMINI_API_KEY="your-gemini-api-key"
+GROQ_API_KEY="your-groq-api-key"
 RESEND_API_KEY="your-resend-api-key"
 ```
 
-Only variables prefixed `NEXT_PUBLIC_` are exposed to the browser. Everything else is server-only and must never be committed to Git.
-
----
+Only variables prefixed with `NEXT_PUBLIC_` are intended to be exposed to the browser. Server-only credentials must never be committed to Git or included in client bundles.
 
 ## Local development
 
-**Prerequisites:** Node.js 22+, npm, Git, and a Supabase project for backend features (plus Resend and Gemini credentials if you want to exercise email and the Decision Brief).
+### Prerequisites
+
+- Node.js 22+
+- npm
+- Git
+- Supabase project and PostgreSQL configuration for backend workflows
+- Resend credentials for email functionality
+- Groq API key for AI Decision Brief generation
+
+### Setup
 
 ```bash
 npm install
-cp .env.example .env.local   # then fill in values
+cp .env.example .env.local
+# Fill in the required values in .env.local
 npm run dev
 ```
 
-The app runs at http://localhost:3000.
+The development server runs at:
 
-Quality commands (confirm exact names in `package.json`):
-
-```bash
-npm run check       # lint / type checks
-npm run build       # production build
-npm run test:e2e    # Playwright end-to-end tests
+```text
+http://localhost:3000
 ```
 
-The front-end pages render without backend credentials; registration, admin, email and AI features need the relevant environment variables.
+### Quality commands
 
----
+Confirm script names in `package.json`; the currently used commands include:
+
+```bash
+npm run check
+npm run build
+npm run test:e2e
+```
+
+The `check` script runs the project's type checking, linting and tests. Backend workflows require their corresponding services and environment variables; public pages can render without all backend integrations configured.
 
 ## Database migration workflow
 
 Schema changes are managed with Drizzle Kit and committed SQL migrations.
 
-1. Edit the schema in `src/db/schema.ts`.
-2. Generate a migration with Drizzle Kit.
-3. **Review the generated SQL**, especially RLS statements and privilege revocations.
-4. Apply the migration to the target database.
-5. Commit the schema change and the migration together.
+1. Update the schema in `src/db/schema.ts`.
+2. Generate a migration using the project's Drizzle scripts.
+3. Review the generated SQL, especially security, RLS and privilege statements.
+4. Apply the migration to the intended database.
+5. Commit the schema and migration together.
 
-Use the migration scripts defined in `package.json` rather than editing a production database by hand.
-
----
+Use the migration scripts defined in `package.json`. Avoid undocumented manual production database changes.
 
 ## Deployment
 
-The application is deployed on **Vercel**: https://capital-governance-forum.vercel.app/
+The application is deployed on Vercel: https://capital-governance-forum.vercel.app/
 
-A live deployment does not mean every backend integration is production-ready. Each of the following depends on configuration outside the code:
+A deployment does not automatically mean every integration is operational. Verify the configuration for each environment:
 
-- Vercel environment variables (production and preview)
-- Supabase Postgres and applied migrations
-- Supabase Auth settings and populated `admin_users` allowlist
-- Resend domain/sender verification and API key
-- Gemini API key and quota
-- Email dispatch scheduling (see the cron limitation above)
-
----
+- Vercel environment variables (production, preview and development as appropriate).
+- Supabase Postgres and applied migrations.
+- Supabase Auth settings and populated `admin_users` allowlist.
+- Resend API key and verified sender/domain configuration.
+- Groq API key for Decision Brief inference.
+- Email dispatch scheduling. It is not currently active: the earlier Vercel Cron configuration was removed because it was incompatible with the current plan.
 
 ## Engineering principles
 
-- **Security by design.** RLS, validation, origin checks and rate limits are layered; server-only secrets stay server-side.
-- **Runtime validation over trust.** TypeScript covers compile time; Zod covers requests, environment and AI output at runtime.
-- **Fail closed.** Authorisation denies on missing allowlist membership or errors.
-- **Atomicity and data integrity.** Lifecycle changes and outbox writes happen in transactions; conditional updates prevent lost writes.
-- **Idempotency and reliability.** Outbox jobs use idempotency keys, fenced workers and bounded retries.
-- **Privacy-conscious data handling.** Pseudonymised IPs, PII-aware logs, limited lookup responses.
-- **Separation of concerns.** Content, UI, business logic, persistence and external providers live in separate modules.
-- **Testability.** Interfaces such as the rate limiter allow test doubles.
-- **Accessibility and restraint.** Semantic markup, keyboard support, reduced motion, minimal client JavaScript.
-
----
+- **Security by design:** RLS, validation, origin checks and rate limiting are layered.
+- **Runtime validation:** TypeScript provides compile-time checks; Zod validates runtime input, configuration and AI output.
+- **Fail closed:** Admin authorization denies access when allowlist membership is missing or cannot be verified.
+- **Atomicity and integrity:** Lifecycle changes and outbox writes are transactional; conditional updates prevent stale writes.
+- **Idempotency and resilience:** Outbox jobs use idempotency, bounded retries and concurrency controls.
+- **Privacy-aware data handling:** IP-derived identifiers are pseudonymized and status lookup exposes limited data.
+- **Separation of concerns:** UI, content, business logic, persistence and external providers are isolated.
+- **Testability:** Interfaces permit test doubles for components such as rate limiting.
+- **Accessibility and restraint:** Semantic markup, keyboard support, reduced motion and limited client JavaScript.
 
 ## Engineering decisions and trade-offs
 
-The rationale below is engineering reasoning inferred from the architecture, not a record of formal decision documents.
+These are engineering rationales based on the implementation rather than a claim that every decision was formally documented at the time.
 
-| Decision | Why | Trade-off |
+| Decision | Rationale | Trade-off |
 |---|---|---|
-| Application-based registration with review | An invitation-only executive event needs curation, not auto-confirmation | Adds an admin workflow and a status lookup to build and maintain |
-| Explicit lifecycle with conditional updates | Prevents stale or concurrent status changes from overwriting each other | More careful write logic than a plain `UPDATE` |
-| Server-side validation (Zod) on top of form checks | Client checks are bypassable | Validation rules live in two places in the UI and API |
-| Admin allowlist separate from Supabase Auth | Authentication alone must not grant admin rights | Admins must be provisioned in the database as well as in Auth |
-| RLS enabled, no public policies, server-only DB access | Public clients cannot read tables via the Data API | All data access must go through application code |
-| Email outbox instead of sending inline | Registration succeeds even if the email provider is down | Needs a dispatcher; delivery is not instant without a scheduler |
-| Database-backed rate limiter | Works on serverless without extra infrastructure such as Redis | Adds database writes on public endpoints |
-| AI output schema plus Zod validation | Model output is probabilistic; the UI should only render validated structure | Some responses are rejected rather than shown |
-| AI kept as a supplementary feature | The event is the product; the brief demonstrates a capability | Less prominence for the AI work |
-| Typography-led, restrained design | Suits a senior audience and keeps the page light | Less visual spectacle than a typical event site |
-| Cron removed from Vercel config | The five-minute schedule was incompatible with the current plan | Automatic email dispatch is not active |
+| Application-based registration and human review | An invitation-only forum needs audience curation | Requires an administrative workflow and status tracking |
+| Explicit lifecycle with conditional updates | Protects against stale or concurrent status changes | More involved write logic than a simple update |
+| Server-side Zod validation | Client checks can be bypassed | Validation logic must be maintained at the server boundary |
+| Admin allowlist separate from authentication | Signing in should not automatically grant privileged access | Admins need provisioning in both Auth and the allowlist |
+| RLS with server-only database access | Prevents direct public access to application tables | Data access must go through application code |
+| Transactional email outbox | Registration can persist independently of email provider availability | Requires a dispatcher and scheduler for automatic delivery |
+| PostgreSQL-backed rate limiter | Avoids a separate Redis dependency and works across server instances | Adds database work to public requests |
+| Deterministic calculations separated from AI | Keeps numerical results reproducible and makes AI an interpretation layer | Requires separate calculation and narrative responsibilities |
+| Strict structured AI output plus Zod validation | Enforces a response contract before the UI receives AI data | Schema updates must be reflected in generation constraints and validation |
+| AI as a supplementary capability | The forum website remains the product | The AI feature is intentionally not the main event experience |
+| Editorial, typography-led design | Fits an executive audience and keeps the experience restrained | Less visual spectacle than template-driven event sites |
+| Cron removed from deployment configuration | The documented schedule was incompatible with the current plan | Automatic email dispatch is not active without an external/eligible scheduler |
 
----
+## Limitations and future improvements
 
-## Current limitations
+### Current limitations
 
-- Automatic email dispatch is not scheduled (see above).
-- PageSpeed Insights flagged small opportunities: image delivery, legacy JavaScript, unused JavaScript, render-blocking requests and one long main-thread task.
-- Lighthouse and PageSpeed figures are lab results; no real-user monitoring or field data exists for the site.
-- Automated accessibility checks do not replace manual keyboard and assistive-technology testing, and this README does not claim a specific WCAG conformance level.
-- AI output is probabilistic and can be incomplete or wrong; it is decision support only.
-- Test coverage is broad but not exhaustive.
+- Automatic email dispatch is not scheduled; queued messages require dispatch to be triggered.
+- The PageSpeed report identified opportunities for image delivery, JavaScript reduction, render-blocking resources and security best-practice review.
+- Performance scores are lab measurements; field data was unavailable at the time of the audit.
+- Automated accessibility testing does not replace manual keyboard or assistive-technology testing.
+- AI output is probabilistic and may still be wrong or incomplete; schema validity does not guarantee factual correctness.
+- Automated tests do not cover every workflow or production failure mode.
 
-## Future improvements
+### Future improvements
 
-These are plans, not implemented features.
-
-- An active scheduler for outbox dispatch.
-- Error monitoring and production observability.
-- Real-user performance monitoring.
-- Responsive image optimisation and trimming unused or legacy JavaScript.
-- AI evaluation tests for brief quality and validation failures.
-- Expanded integration and manual accessibility testing.
-
-## Lessons learned
-
-- **The interface was the smaller part.** Registration, review, email and security took more design effort than the pages themselves.
-- **Lifecycle rules belong in the backend.** Conditional, atomic updates removed a whole class of race conditions that front-end checks cannot prevent.
-- **Hosting constraints are design inputs.** Plan limits on cron forced a clear split between "the endpoint exists" and "it runs automatically", and honest documentation of that gap.
-- **Validate AI output like any untrusted input.** Schema plus Zod validation keeps unpredictable output away from the UI.
-- **Measure before claiming.** Lab scores are useful, but they are not field data, and the README says so.
-
----
+- Add an active scheduler for outbox dispatch.
+- Integrate production error monitoring and observability.
+- Add real-user performance monitoring when traffic permits.
+- Continue optimizing image delivery and unused JavaScript.
+- Add AI evaluation cases for factual grounding, output quality and failure handling.
+- Expand integration testing and manual accessibility review.
 
 ## Current project status
 
-Status labels reflect what is described by the project maintainers; items marked *requires configuration* depend on credentials or services outside this repository.
+Status reflects the most recently documented project checkpoint. Features that depend on external services require configuration and production verification.
 
 | Area | Status |
 |---|---|
-| Event website and responsive UI | Implemented, deployed |
+| Event website and responsive UI | Implemented and deployed |
 | Typed content architecture | Implemented |
-| Registration workflow and lifecycle | Implemented |
+| Delegate registration workflow and lifecycle | Implemented |
 | Registration status lookup | Implemented |
-| Admin authentication and authorisation | Implemented; requires Supabase and allowlist configuration |
-| PostgreSQL, Drizzle, migrations | Implemented; requires database and applied migrations |
+| Admin authentication and authorization | Implemented; requires Supabase configuration and allowlist |
+| PostgreSQL, Drizzle and migrations | Implemented; requires database configuration and applied migrations |
 | RLS and security controls | Implemented |
-| Rate limiting, audit logging | Implemented |
+| Rate limiting and audit logging | Implemented |
 | Email outbox and dispatch endpoint | Implemented; requires Resend configuration |
-| Automatic scheduled email dispatch | **Not active on Vercel Hobby**; needs Pro/Enterprise or an external scheduler |
-| AI Decision Brief | Implemented; requires Gemini API key |
+| Automatic scheduled email dispatch | Not active; requires eligible hosting plan or external scheduler |
+| AI Decision Brief | Implemented; Groq API configuration required |
+| Structured AI response validation | Implemented using strict structured output and Zod |
 | Unit and integration tests | Implemented |
-| E2E and accessibility tests | Implemented; coverage is not exhaustive |
-| PageSpeed Insights mobile audit | Completed (lab results above; no field data available) |
-
----
+| E2E and accessibility checks | Implemented; coverage is not exhaustive |
+| PageSpeed mobile audit | Recorded lab results; no field data available in the report |
+| Desktop audit | Not recorded in this document |
 
 ## License and usage
 
