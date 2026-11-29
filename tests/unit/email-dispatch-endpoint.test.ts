@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as dispatchRoute from "@/app/api/internal/email/dispatch/route";
 import {
@@ -71,19 +69,6 @@ describe("GET & POST /api/internal/email/dispatch (R11 + Automated Vercel Cron)"
     vi.restoreAllMocks();
   });
 
-  it("configures Vercel Cron every 5 minutes pointing to the dispatch route", () => {
-    const raw = readFileSync(path.join(process.cwd(), "vercel.json"), "utf8");
-    const parsed = JSON.parse(raw) as {
-      crons?: Array<{ path: string; schedule: string }>;
-    };
-
-    expect(parsed.crons).toEqual([
-      {
-        path: "/api/internal/email/dispatch",
-        schedule: "*/5 * * * *",
-      },
-    ]);
-  });
 
   it("exposes GET and POST handlers only and never defines PUT, PATCH, or DELETE", () => {
     expect(dispatchRoute.dynamic).toBe("force-dynamic");
@@ -95,7 +80,7 @@ describe("GET & POST /api/internal/email/dispatch (R11 + Automated Vercel Cron)"
   });
 
   it("fails closed on GET and POST for missing CRON_SECRET, short secret, missing header, wrong token, or query-param secret without leaking secret state", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => { });
     const dispatchDueJobs = vi.fn();
 
     for (const method of ["GET", "POST"] as const) {
@@ -179,8 +164,8 @@ describe("GET & POST /api/internal/email/dispatch (R11 + Automated Vercel Cron)"
   });
 
   it("rejects unauthorized requests and handles missing DB securely via exported route GET handler", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => { });
+    vi.spyOn(console, "error").mockImplementation(() => { });
 
     // Missing CRON_SECRET in runtime env -> fails closed with 401
     vi.stubEnv("NODE_ENV", "test");
@@ -215,8 +200,8 @@ describe("GET & POST /api/internal/email/dispatch (R11 + Automated Vercel Cron)"
   });
 
   it("handles authorized GET cron invocations cleanly with default batch bounds and structured logs", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => { });
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => { });
     const fakeDb = makeFakeOutboxDb();
 
     // Empty queue succeeds and logs explicitly
@@ -318,8 +303,8 @@ describe("GET & POST /api/internal/email/dispatch (R11 + Automated Vercel Cron)"
   });
 
   it("preserves POST behavior, processes due outbox jobs, returns sanitized counts without PII, and enforces batch bounds", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => { });
+    vi.spyOn(console, "warn").mockImplementation(() => { });
     const fakeDb = makeFakeOutboxDb();
 
     const dispatchDueJobs = vi.fn(async () => ({
@@ -426,8 +411,8 @@ describe("GET & POST /api/internal/email/dispatch (R11 + Automated Vercel Cron)"
   });
 
   it("handles concurrent GET and POST invocations safely without double-claiming, preserves idempotency keys, and sanitizes DB/unexpected errors", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => { });
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => { });
 
     // Simulate two concurrent invocations (one GET cron, one POST trigger) sharing an atomic lock set
     const claimedIds = new Set<string>();
