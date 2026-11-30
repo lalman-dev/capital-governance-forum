@@ -3,6 +3,7 @@ import {
   SectionEyebrow,
 } from "@/components/ui/EditorialLayout";
 import { DecisionBriefControls } from "./DecisionBriefControls";
+import Link from "next/link";
 
 function CapitalIntelligenceVisual() {
   return (
@@ -189,7 +190,16 @@ function CapitalIntelligenceVisual() {
 export default function DecisionBriefPage() {
   return (
     <main>
-      <EditorialSection surface="canvas" className="min-h-screen">
+      <EditorialSection surface="canvas" className="min-h-screen !pt-8">
+        <div className="mb-8">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-sm text-ink-secondary transition-colors hover:text-ink"
+          >
+            <span aria-hidden="true">←</span>
+            Back to Forum
+          </Link>
+        </div>
         <SectionEyebrow label="Capital Governance Forum UAE" index="01" />
 
         {/* Hero */}
