@@ -42,7 +42,7 @@ export function SiteHeader({
   }, [menuOpen]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-hairline bg-canvas">
+    <header className="sticky top-0 z-40 border-b border-hairline bg-canvas/15 backdrop-blur-2xl supports-[backdrop-filter]:bg-canvas/20">
       <EditorialContainer className="flex h-18 items-center justify-between gap-6">
         <Link
           href="/"
